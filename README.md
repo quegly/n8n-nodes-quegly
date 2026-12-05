@@ -81,6 +81,10 @@ Times without their own offset are read in the workflow's time zone.
 
 ## Version history
 
+### 0.1.1
+
+Published from GitHub Actions with npm provenance. No changes to the nodes.
+
 ### 0.1.0
 
 First release: posts, media, accounts, Pinterest boards, analytics, workspaces, and a trigger for
