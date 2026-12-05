@@ -1,0 +1,92 @@
+{
+	"name": "Turn new blog posts into scheduled social posts with Quegly",
+	"nodes": [
+		{
+			"parameters": {
+				"content": "## New blog post to every social account\n\n### How it works\nWhen your blog's RSS feed has a new post, this workflow writes a short caption with AI, uploads the post's image to Quegly, and schedules one post to every social account you pick (Instagram, LinkedIn, X, Threads, Facebook and more) for an hour later, so you can still change it.\n\n### Setup\n1. In Quegly, open **Settings > API** and make an API key.\n2. In both Quegly nodes, create a **Header Auth** credential: name `Authorization`, value `Bearer ` followed by your key.\n3. With a key for all workspaces, also add an `X-Workspace-Id` header to both Quegly nodes (find the ID with `GET https://api.quegly.com/v1/workspaces`).\n4. Put your account IDs in **Schedule in Quegly** (from `GET https://api.quegly.com/v1/accounts`).\n5. Put your feed's address in **New blog post** and connect OpenAI in **Write caption**.\n\n### Customization\n- Post right away: change `type` to `now` and remove `scheduled_at`.\n- Edit the prompt in **Write caption** for your brand's voice.",
+				"height": 600,
+				"width": 440,
+				"color": 4
+			},
+			"id": "c2b2d4e0-0001-4b00-8000-000000000001",
+			"name": "Sticky Note",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [-560, -200]
+		},
+		{
+			"parameters": {
+				"pollTimes": { "item": [{ "mode": "everyHour" }] },
+				"feedUrl": "https://example.com/feed.xml"
+			},
+			"id": "c2b2d4e0-0002-4b00-8000-000000000002",
+			"name": "New blog post",
+			"type": "n8n-nodes-base.rssFeedReadTrigger",
+			"typeVersion": 1,
+			"position": [0, 0]
+		},
+		{
+			"parameters": {
+				"modelId": { "__rl": true, "value": "gpt-4o-mini", "mode": "list" },
+				"messages": {
+					"values": [
+						{
+							"content": "=Write a social media caption, under 250 characters, with no hashtags, that makes people want to read this blog post. Answer with the caption only.\n\nTitle: {{ $json.title }}\nSummary: {{ $json.contentSnippet }}\nLink: {{ $json.link }}"
+						}
+					]
+				},
+				"options": {}
+			},
+			"id": "c2b2d4e0-0003-4b00-8000-000000000003",
+			"name": "Write caption",
+			"type": "@n8n/n8n-nodes-langchain.openAi",
+			"typeVersion": 1.8,
+			"position": [220, 0]
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://api.quegly.com/v1/upload-from-url",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ url: $('New blog post').item.json.enclosure?.url ?? $('New blog post').item.json.image }) }}",
+				"options": {}
+			},
+			"id": "c2b2d4e0-0004-4b00-8000-000000000004",
+			"name": "Upload image to Quegly",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [440, 0]
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://api.quegly.com/v1/posts",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ type: 'schedule', scheduled_at: $now.plus({ hours: 1 }).toUTC().toISO(), caption: $('Write caption').item.json.message.content + '\\n\\n' + $('New blog post').item.json.link, media_ids: [$json.id], account_ids: ['YOUR-ACCOUNT-ID-1', 'YOUR-ACCOUNT-ID-2'] }) }}",
+				"options": {}
+			},
+			"id": "c2b2d4e0-0005-4b00-8000-000000000005",
+			"name": "Schedule in Quegly",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [660, 0]
+		}
+	],
+	"connections": {
+		"New blog post": { "main": [[{ "node": "Write caption", "type": "main", "index": 0 }]] },
+		"Write caption": {
+			"main": [[{ "node": "Upload image to Quegly", "type": "main", "index": 0 }]]
+		},
+		"Upload image to Quegly": {
+			"main": [[{ "node": "Schedule in Quegly", "type": "main", "index": 0 }]]
+		}
+	},
+	"settings": { "executionOrder": "v1" },
+	"pinData": {}
+}
