@@ -47,6 +47,8 @@ Each node then asks which **Workspace** to use. Pick it from the list.
 
 Social accounts are connected on quegly.com, on the workspace's Manage page. The API cannot connect them.
 
+The full setup guide is at [quegly.com/developers/n8n](https://quegly.com/developers/n8n).
+
 ## Compatibility
 
 Built with n8n's official node tools (n8n Nodes API version 1) for current n8n versions.
@@ -76,10 +78,16 @@ Times without their own offset are read in the workflow's time zone.
 ## Resources
 
 - [n8n community nodes documentation](https://docs.n8n.io/integrations/#community-nodes)
+- [Quegly n8n setup guide](https://quegly.com/developers/n8n)
 - [Quegly API documentation](https://quegly.com/developers)
 - Support: support@quegly.com or [quegly.com/support](https://quegly.com/support)
 
 ## Version history
+
+### 0.1.2
+
+The credential's docs link now opens the n8n setup guide (it pointed at a part of a page that does not
+exist). The README links to the guide too.
 
 ### 0.1.1
 

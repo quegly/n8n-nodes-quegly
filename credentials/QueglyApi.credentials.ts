@@ -13,7 +13,7 @@ export class QueglyApi implements ICredentialType {
 
 	icon: Icon = { light: 'file:../icons/quegly.svg', dark: 'file:../icons/quegly.svg' };
 
-	documentationUrl = 'https://quegly.com/developers#authentication';
+	documentationUrl = 'https://quegly.com/developers/n8n';
 
 	properties: INodeProperties[] = [
 		{

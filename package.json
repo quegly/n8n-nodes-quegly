@@ -1,6 +1,6 @@
 {
 	"name": "n8n-nodes-quegly",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "n8n node for Quegly: schedule and publish social media posts to Instagram, TikTok, YouTube, Facebook, X, Threads, LinkedIn, Bluesky, Pinterest and Telegram",
 	"license": "MIT",
 	"homepage": "https://quegly.com/developers",
