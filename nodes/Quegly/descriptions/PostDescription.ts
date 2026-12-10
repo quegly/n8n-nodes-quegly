@@ -182,7 +182,7 @@ export const postFields: INodeProperties[] = [
 		placeholder: 'e.g. e639003b-f727-4a1e-87bd-74a2c48ae41e',
 		displayOptions: forPost(['create']),
 		description:
-			'IDs from the Upload operations, separated by commas: 1 to 10 photos or 1 video, never both. Instagram, TikTok, YouTube and Pinterest need media.',
+			'IDs from the Upload operations, separated by commas: 1 to 10 photos or 1 video, never both. Instagram, TikTok, YouTube and Pinterest need media to schedule or publish (a draft can be saved without it).',
 	},
 	{
 		displayName: 'Additional Fields',

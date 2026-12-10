@@ -39,6 +39,18 @@ import { postFields, postOperations } from './descriptions/PostDescription';
 
 const pathId = (value: string) => encodeURIComponent(value.trim());
 
+// The platforms that refuse a post without a photo or a video.
+const MEDIA_REQUIRED: Record<string, string> = {
+	instagram: 'Instagram',
+	pinterest: 'Pinterest',
+	tiktok: 'TikTok',
+	youtube: 'YouTube',
+};
+
+// GET /analytics answers at most this many posts per call, oldest first (by scheduled time, then
+// by ID).
+const ANALYTICS_PAGE_SIZE = 1000;
+
 export class Quegly implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'Quegly',
@@ -128,6 +140,8 @@ export class Quegly implements INodeType {
 				} else if (resource === 'media') {
 					data = await runMedia.call(this, operation, i, workspaceId as string);
 				} else if (resource === 'account') {
+					// GET /accounts, /workspaces and /pinterest/boards have no paging: each answers the
+					// whole list in one response (Quegly follows Pinterest's own pages), so Limit trims it.
 					const response = await queglyApiRequest.call(this, 'GET', '/accounts', workspaceId);
 					let accounts = (response.accounts as IDataObject[]) ?? [];
 					const filters = this.getNodeParameter('filters', i, {}) as IDataObject;
@@ -177,15 +191,11 @@ export class Quegly implements INodeType {
 						const qs: IDataObject = {};
 						if (filters.startDate) qs.start_date = toUtcIso(filters.startDate, timeZone);
 						if (filters.endDate) qs.end_date = toUtcIso(filters.endDate, timeZone);
-						const response = await queglyApiRequest.call(
-							this,
-							'GET',
-							'/analytics',
-							workspaceId,
-							undefined,
-							qs,
-						);
-						data = limitResults.call(this, (response.posts as IDataObject[]) ?? [], i);
+						const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
+						const limit = returnAll
+							? undefined
+							: (this.getNodeParameter('limit', i, 50) as number);
+						data = await getAnalyticsPages.call(this, workspaceId as string, qs, limit);
 					}
 				} else {
 					throw new NodeOperationError(this.getNode(), `Unknown resource: ${resource}`, {
@@ -225,6 +235,81 @@ export class Quegly implements INodeType {
 
 		return [returnData];
 	}
+}
+
+/**
+ * Reads GET /analytics page by page, up to `max` posts (every post when left out). The API pages
+ * by time: each call answers up to ANALYTICS_PAGE_SIZE posts, oldest first, so the next call
+ * starts at the last post's scheduled time and the posts already read are dropped.
+ */
+async function getAnalyticsPages(
+	this: IExecuteFunctions,
+	workspaceId: string,
+	qs: IDataObject,
+	max?: number,
+): Promise<IDataObject[]> {
+	const results: IDataObject[] = [];
+	const seen = new Set<string>();
+	let startDate = qs.start_date;
+	for (;;) {
+		const page = { ...qs };
+		if (startDate !== undefined) page.start_date = startDate;
+		const response = await queglyApiRequest.call(
+			this,
+			'GET',
+			'/analytics',
+			workspaceId,
+			undefined,
+			page,
+		);
+		const posts = (response.posts as IDataObject[]) ?? [];
+		let added = 0;
+		for (const post of posts) {
+			const id = String(post.id);
+			if (seen.has(id)) continue;
+			seen.add(id);
+			results.push(post);
+			added++;
+			if (max !== undefined && results.length >= max) return results;
+		}
+		const last = posts[posts.length - 1]?.scheduled_at;
+		// A short page is the last one. A full page that brought nothing new (every post at one
+		// time) can't move on, so it ends too.
+		if (posts.length < ANALYTICS_PAGE_SIZE || added === 0 || typeof last !== 'string') {
+			return results;
+		}
+		startDate = last;
+	}
+}
+
+/**
+ * Instagram, TikTok, YouTube and Pinterest refuse a post without media, but a display condition
+ * can't see which accounts were chosen, so the accounts are looked up here, before the post is
+ * sent. Drafts are left alone: media can be added to them later.
+ */
+async function assertMediaForAccounts(
+	this: IExecuteFunctions,
+	workspaceId: string,
+	accountIds: string[],
+	i: number,
+): Promise<void> {
+	const response = await queglyApiRequest.call(this, 'GET', '/accounts', workspaceId);
+	const needMedia = ((response.accounts as IDataObject[]) ?? []).filter(
+		(account) =>
+			accountIds.includes(String(account.id)) && MEDIA_REQUIRED[account.platform as string],
+	);
+	if (!needMedia.length) return;
+	const names = needMedia
+		.map((account) => {
+			const platform = MEDIA_REQUIRED[account.platform as string];
+			return account.account_username ? `@${account.account_username} (${platform})` : platform;
+		})
+		.join(', ');
+	throw new NodeOperationError(this.getNode(), `Media is required for ${names}`, {
+		itemIndex: i,
+		description:
+			'Instagram, TikTok, YouTube and Pinterest posts need a photo or a video. Add Media IDs from the Media resource (Upload or Upload From URL), or leave these accounts out.',
+	});
 }
 
 function limitResults(this: IExecuteFunctions, results: IDataObject[], i: number): IDataObject[] {
@@ -269,6 +354,9 @@ async function runPost(
 		if (caption) body.caption = caption;
 		const mediaIds = toIdList(this.getNodeParameter('mediaIds', i, ''));
 		if (mediaIds.length) body.media_ids = mediaIds;
+		else if (type !== 'draft') {
+			await assertMediaForAccounts.call(this, workspaceId, body.account_ids as string[], i);
+		}
 		const platformSettings = buildPlatformSettings(this.getNode(), fields);
 		if (platformSettings) body.platform_settings = platformSettings;
 		const accountSettings = toJsonObject(
@@ -290,6 +378,7 @@ async function runPost(
 	}
 
 	if (operation === 'getAll') {
+		// GET /posts has no paging: it answers every post in the date range in one response.
 		const qs = {
 			start_date: toUtcIso(this.getNodeParameter('startDate', i), timeZone),
 			end_date: toUtcIso(this.getNodeParameter('endDate', i), timeZone),

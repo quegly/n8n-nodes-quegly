@@ -84,6 +84,14 @@ Times without their own offset are read in the workflow's time zone.
 
 ## Version history
 
+### 0.1.3
+
+- Analytics > Get Many reads every page: Return All follows the API's pages of 1,000 posts, and Limit
+  stops once it has enough. The other Get Many operations (posts, accounts, Pinterest boards,
+  workspaces) already get the whole list in one response.
+- Post > Create stops with a clear error, before anything is sent, when an Instagram, TikTok, YouTube or
+  Pinterest account is chosen without media. Drafts can still be saved without it.
+
 ### 0.1.2
 
 The credential's docs link now opens the n8n setup guide (it pointed at a part of a page that does not
